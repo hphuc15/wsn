@@ -1,7 +1,7 @@
 #include "wifi.h"
 #include "utilities.h"
 #include "config.h"
-#include "WiFiPanel.h"
+#include "WiFiPan.h"
 #include <stdlib.h>
 
 /* wifi */
@@ -19,8 +19,9 @@ static const char *TAG = "[NETWORK][WIFI]";
 
 typedef void (*wifi_cb_t)(void);
 
-static wifi_cb_t s_on_connected    = NULL;
-static wifi_cb_t s_on_disconnected = NULL;
+static wifi_cb_t  s_on_connected    = NULL;
+static wifi_cb_t  s_on_disconnected = NULL;
+static WiFiPan_t *s_wp              = NULL;
 
 static void on_connected(void) {
     if (s_on_connected) {
@@ -34,24 +35,6 @@ static void on_disconnected(void) {
     }
 }
 
-static WiFiPanel s_wp = {
-    .ap_config = {
-        .ssid           = WP_AP_SSID,
-        .password       = WP_AP_PASSWORD,
-        .max_connection = 1,
-        .authmode       = WIFI_AUTH_WPA2_PSK,
-    },
-    .ConnectedAP_Cb     = on_connected,
-    .DisconnectedAP_Cb  = on_disconnected,
-    .sta_retry_num      = 20,
-    .page               = (WiFiPanelPage_t) WP_PAGE_COUNT(
-        WP_PAGE_PARAM("protocol", "Protocol", "http,https,mqtt,mqtts", "mqtt",  "select",   true),
-        WP_PAGE_PARAM("host",     "Host",     "e.g. 192.168.1.1",      "",      "text",     true),
-        WP_PAGE_PARAM("port",     "Port",     "e.g. 1883",             "1883",  "number",   true),
-        WP_PAGE_PARAM("path",     "Path",     "e.g. api/v1/telemetry", "",      "text",     false),
-        WP_PAGE_PARAM("auth",     "Token",    "Device token",          "",      "password", false))
-};
-
 void wifi_set_connected_cb(void *cb) {
     s_on_connected = (wifi_cb_t)cb;
 }
@@ -61,27 +44,62 @@ void wifi_set_disconnected_cb(void *cb) {
 }
 
 int wifi_init(void) {
-    return (WiFiPanel_Init(&s_wp) == WP_OK) ? 0 : -1;
+    if (s_wp == NULL) {
+        s_wp = WiFiPan_Create();
+        if (s_wp == NULL) {
+            return -1;
+        }
+    }
+
+    if (WiFiPan_Init(s_wp) != WIFIPAN_OK) {
+        return -1;
+    }
+
+    wifi_ap_config_t ap_cfg = {
+        .ssid           = WP_AP_SSID,
+        .password       = WP_AP_PASSWORD,
+        .max_connection = 1,
+        .authmode       = WIFI_AUTH_WPA2_PSK,
+    };
+    WiFiPan_SetApConfig(s_wp, &ap_cfg);
+    WiFiPan_SetStaRetryNum(s_wp, 20);
+    WiFiPan_SetConnectedCb(s_wp, on_connected);
+    WiFiPan_SetDisconnectedCb(s_wp, on_disconnected);
+
+    WiFiPan_Page_AddParam(s_wp, "protocol", "Protocol", "http,https,mqtt,mqtts", "mqtt",  "select",   true);
+    WiFiPan_Page_AddParam(s_wp, "host",     "Host",     "e.g. 192.168.1.1",      "",      "text",     true);
+    WiFiPan_Page_AddParam(s_wp, "port",     "Port",     "e.g. 1883",             "1883",  "number",   true);
+    WiFiPan_Page_AddParam(s_wp, "path",     "Path",     "e.g. api/v1/telemetry", "",      "text",     false);
+    WiFiPan_Page_AddParam(s_wp, "auth",     "Token",    "Device token",          "",      "password", false);
+
+    return 0;
 }
 
 int wifi_start(void) {
-    return (WiFiPanel_AutoConnect(&s_wp) == WP_OK) ? 0 : -1;
+    if (s_wp == NULL) {
+        return -1;
+    }
+    return (WiFiPan_AutoConnect(s_wp) == WIFIPAN_OK) ? 0 : -1;
 }
 
 int wifi_config(void) {
-    WiFiPanel_Status status;
+    if (s_wp == NULL) {
+        return -1;
+    }
 
-    status = WiFiPanel_Stop(&s_wp);
-    if (status != WP_OK) {
+    WiFiPan_Status status;
+
+    status = WiFiPan_Stop(s_wp);
+    if (status != WIFIPAN_OK) {
         Utils_LogE(TAG, "Failed to stop WiFi in config mode.");
         return -1;
     }
 
-    status = WiFiPanel_ConfigViaAP(&s_wp);
-    if (status == WP_ERR_TIMEOUT) {
+    status = WiFiPan_ConfigViaAp(s_wp);
+    if (status == WIFIPAN_TIMEOUT) {
         Utils_LogW(TAG, "Config mode timed out, back to AutoConnect mode.");
-        return (WiFiPanel_AutoConnect(&s_wp) == WP_OK) ? 0 : -1;
-    } else if (status != WP_OK) {
+        return (WiFiPan_AutoConnect(s_wp) == WIFIPAN_OK) ? 0 : -1;
+    } else if (status != WIFIPAN_OK) {
         Utils_LogE(TAG, "Failed to start config mode.");
         return -1;
     }
@@ -91,11 +109,11 @@ int wifi_config(void) {
         return -1;
     }
 
-    const char *protocol = WiFiPanelPage_GetParam(&s_wp, "protocol");
-    const char *host     = WiFiPanelPage_GetParam(&s_wp, "host");
-    const char *port     = WiFiPanelPage_GetParam(&s_wp, "port");
-    const char *path     = WiFiPanelPage_GetParam(&s_wp, "path");
-    const char *auth     = WiFiPanelPage_GetParam(&s_wp, "auth");
+    const char *protocol = WiFiPan_Page_GetParam(s_wp, "protocol");
+    const char *host     = WiFiPan_Page_GetParam(s_wp, "host");
+    const char *port     = WiFiPan_Page_GetParam(s_wp, "port");
+    const char *path     = WiFiPan_Page_GetParam(s_wp, "path");
+    const char *auth     = WiFiPan_Page_GetParam(s_wp, "auth");
 
     Utils_LogI(TAG, "GetParam: protocol=%s host=%s port=%s path=%s auth=%s",
         protocol ? protocol : "(null)", host ? host : "(null)",
@@ -131,5 +149,8 @@ int wifi_config(void) {
 }
 
 int wifi_stop(void) {
-    return (WiFiPanel_Stop(&s_wp) == WP_OK) ? 0 : -1;
+    if (s_wp == NULL) {
+        return -1;
+    }
+    return (WiFiPan_Stop(s_wp) == WIFIPAN_OK) ? 0 : -1;
 }
