@@ -12,7 +12,7 @@ This is the central gateway in a `wsn` (Wireless Sensor Network) architecture. I
 
 - `Dual‑protocol support`: switch between HTTP and MQTT protocols at runtime.
 - `Secure connections`: TLS support for both HTTP(s) and MQTT(s).
-- `Automatic Wi-Fi provisioning`: through a web‑based captive portal (WiFiPanel).
+- `Automatic Wi-Fi provisioning`: through a web‑based captive portal (WiFiPan).
 - `LoRa modulation`: send beacon and receive node data.
 - `Credential management`: stored securely in NVS.
 
@@ -32,7 +32,6 @@ This is the central gateway in a `wsn` (Wireless Sensor Network) architecture. I
 │   │   ├── network.h
 │   │   ├── transport/
 │   │   └── wifi
-│   │       ├── WiFiPanel/                  <!-- Github: hphuc15/WiFiPanel -->
 │   │       ├── wifi.c
 │   │       └── wifi.h
 │   ├── receiver                            <!-- Node side implement: LoRa receiver and send beacon -->
